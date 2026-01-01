@@ -1,25 +1,35 @@
 import axios from "axios";
 import { sha256 } from "../utils/crypto.util";
-import { emitStatus } from "../utils/status.util";
 
-export async function sendBatch(batch: any[], client: any) {
+const ANOTHER_SERVER_URL = process.env.ANOTHER_SERVER_API || "https://your-api.com/endpoint";
+
+export async function sendBatch(batch: any[], client: any): Promise<any[]> {
   const signature = sha256(batch, client.clientSecret);
 
-  const { data } = await axios.post(
-    process.env.ANOTHER_SERVER_API!,
-    batch,
-    {
-      headers: {
-        "x-client-id": client.clientId,
-        "x-signature": signature
+  try {
+    const { data } = await axios.post(
+      ANOTHER_SERVER_URL,
+      { records: batch },
+      {
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-id": client.CustId || client.clientId,
+          "x-client-key": client.ClientApiKey,
+          "x-signature": signature
+        },
+        timeout: 30000 // 30 second timeout
       }
-    }
-  );
+    );
 
-  emitStatus(client.clientId, {
-    step: "Batch Completed",
-    count: batch.length
-  });
+    // Return the response data (array of results)
+    return Array.isArray(data) ? data : [data];
 
-  return data;
+  } catch (error: any) {
+    // Re-throw with meaningful message
+    throw new Error(
+      error.response?.data?.message || 
+      error.message || 
+      "Failed to send batch to server"
+    );
+  }
 }
